@@ -1,0 +1,383 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email == 'mohammedmoawiaa@gmail.com';
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- 1. User Profile & Privacy Settings ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.roleMode in ['customer', 'merchant', 'admin'] &&
+             data.district is string && data.district.size() >= 1 && data.district.size() <= 64 &&
+             data.notificationsEnabled is bool &&
+             data.locationEnabled is bool &&
+             data.quietHoursStart is int && data.quietHoursStart >= 0 && data.quietHoursStart <= 23 &&
+             data.quietHoursEnd is int && data.quietHoursEnd >= 0 && data.quietHoursEnd <= 23 &&
+             data.maxDailyAlerts is int && data.maxDailyAlerts >= 1 && data.maxDailyAlerts <= 10 &&
+             data.alertsReceivedToday is int && data.alertsReceivedToday >= 0 && data.alertsReceivedToday <= 100 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'roleMode', 'district',
+                         'notificationsEnabled', 'locationEnabled',
+                         'quietHoursStart', 'quietHoursEnd', 'maxDailyAlerts',
+                         'alertsReceivedToday', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'roleMode', 'district',
+                         'notificationsEnabled', 'locationEnabled',
+                         'quietHoursStart', 'quietHoursEnd', 'maxDailyAlerts',
+                         'alertsReceivedToday', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       (request.auth.uid == userId || isAdmin()) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'roleMode', 'district',
+                         'notificationsEnabled', 'locationEnabled',
+                         'quietHoursStart', 'quietHoursEnd', 'maxDailyAlerts',
+                         'alertsReceivedToday', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+      // --- 1b. Private User Redemptions & Proximity History ---
+      function isValidRedemption(data) {
+        return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+               data.storeId is string && data.storeId.size() >= 1 && data.storeId.size() <= 128 &&
+               data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80 &&
+               data.campaignId is string && data.campaignId.size() >= 1 && data.campaignId.size() <= 128 &&
+               data.couponCode is string && data.couponCode.size() >= 1 && data.couponCode.size() <= 24 &&
+               data.offerTitle is string && data.offerTitle.size() >= 1 && data.offerTitle.size() <= 80 &&
+               data.redemptionStatus in ['notified', 'opened', 'redeemed'] &&
+               isValidTimestamp(data.createdAt) &&
+               isValidTimestamp(data.updatedAt);
+      }
+
+      match /redemptions/{redemptionId} {
+        allow get, list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(redemptionId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'storeId', 'storeName', 'campaignId',
+                           'couponCode', 'offerTitle', 'redemptionStatus',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'storeId', 'storeName', 'campaignId',
+                           'couponCode', 'offerTitle', 'redemptionStatus',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidRedemption(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(redemptionId) &&
+                         request.auth.uid == userId &&
+                         isValidRedemption(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().storeId == existing().storeId &&
+                         incoming().campaignId == existing().campaignId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['redemptionStatus', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(redemptionId) && (request.auth.uid == userId || isAdmin());
+      }
+    }
+
+    // --- 2. Merchant Stores & Branches ---
+    function isValidStore(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.category in ['supermarket', 'restaurant', 'pharmacy', 'services'] &&
+             data.city in ['khartoum', 'omdurman'] &&
+             data.district is string && data.district.size() >= 2 && data.district.size() <= 64 &&
+             data.addressNote is string && data.addressNote.size() >= 2 && data.addressNote.size() <= 200 &&
+             data.workingHours is string && data.workingHours.size() >= 2 && data.workingHours.size() <= 80 &&
+             data.contactPhone is string && data.contactPhone.size() >= 6 && data.contactPhone.size() <= 30 &&
+             (data.latitude is float || data.latitude is int) && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             (data.longitude is float || data.longitude is int) && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.geofenceRadiusMeters is int && data.geofenceRadiusMeters >= 100 && data.geofenceRadiusMeters <= 1000 &&
+             data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended'] &&
+             data.subscriptionTier in ['starter', 'business', 'enterprise'] &&
+             data.subscriptionStatus in ['trial', 'active', 'expired'] &&
+             data.notificationsSentCount is int && data.notificationsSentCount >= 0 &&
+             data.notificationsOpenedCount is int && data.notificationsOpenedCount >= 0 &&
+             data.couponRedemptionsCount is int && data.couponRedemptionsCount >= 0 &&
+             (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 100)) &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 250)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /stores/{storeId} {
+      allow get, list: if isSignedIn() && (
+        existing().approvalStatus == 'approved' ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(storeId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().approvalStatus == 'pending' &&
+                       incoming().subscriptionStatus == 'trial' &&
+                       incoming().notificationsSentCount == 0 &&
+                       incoming().notificationsOpenedCount == 0 &&
+                       incoming().couponRedemptionsCount == 0 &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'name', 'category', 'city', 'district',
+                         'addressNote', 'workingHours', 'contactPhone',
+                         'latitude', 'longitude', 'geofenceRadiusMeters',
+                         'approvalStatus', 'subscriptionTier', 'subscriptionStatus',
+                         'notificationsSentCount', 'notificationsOpenedCount',
+                         'couponRedemptionsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'name', 'category', 'city', 'district',
+                         'addressNote', 'workingHours', 'contactPhone',
+                         'latitude', 'longitude', 'geofenceRadiusMeters',
+                         'approvalStatus', 'subscriptionTier', 'subscriptionStatus',
+                         'paymentRef', 'adminNote',
+                         'notificationsSentCount', 'notificationsOpenedCount',
+                         'couponRedemptionsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStore(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(storeId) &&
+                       isValidStore(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Tier 1: Admin moderation & manual subscription activation
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'approvalStatus', 'subscriptionTier', 'subscriptionStatus',
+                           'paymentRef', 'adminNote', 'updatedAt'
+                         ])) ||
+                         // Tier 2a: Merchant edits business details (or resubmits rejected store)
+                         (existing().ownerId == request.auth.uid &&
+                          existing().approvalStatus != 'suspended' &&
+                          (incoming().approvalStatus == existing().approvalStatus ||
+                           (existing().approvalStatus == 'rejected' && incoming().approvalStatus == 'pending')) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'category', 'city', 'district', 'addressNote',
+                            'workingHours', 'contactPhone', 'latitude', 'longitude',
+                            'geofenceRadiusMeters', 'approvalStatus', 'updatedAt'
+                          ])) ||
+                         // Tier 2b: Merchant records manual bank/wallet transfer reference for admin verification
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'paymentRef', 'subscriptionTier', 'updatedAt'
+                          ])) ||
+                         // Tier 3: Customer engagement metric increments on approved store
+                         (existing().approvalStatus == 'approved' &&
+                          incoming().notificationsSentCount >= existing().notificationsSentCount &&
+                          incoming().notificationsSentCount <= existing().notificationsSentCount + 1 &&
+                          incoming().notificationsOpenedCount >= existing().notificationsOpenedCount &&
+                          incoming().notificationsOpenedCount <= existing().notificationsOpenedCount + 1 &&
+                          incoming().couponRedemptionsCount >= existing().couponRedemptionsCount &&
+                          incoming().couponRedemptionsCount <= existing().couponRedemptionsCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'notificationsSentCount', 'notificationsOpenedCount',
+                            'couponRedemptionsCount', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(storeId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- 3. Promotional Campaigns & Coupons ---
+    function isValidCampaign(data) {
+      return data.storeId is string && data.storeId.size() >= 1 && data.storeId.size() <= 128 &&
+             data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.category in ['supermarket', 'restaurant', 'pharmacy', 'services'] &&
+             data.city in ['khartoum', 'omdurman'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 80 &&
+             data.welcomeMessage is string && data.welcomeMessage.size() >= 4 && data.welcomeMessage.size() <= 200 &&
+             data.offerDetails is string && data.offerDetails.size() >= 4 && data.offerDetails.size() <= 300 &&
+             data.couponCode is string && data.couponCode.size() >= 3 && data.couponCode.size() <= 24 &&
+             data.terms is string && data.terms.size() >= 3 && data.terms.size() <= 250 &&
+             data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 90 &&
+             data.campaignStatus in ['pending_review', 'active', 'paused', 'rejected'] &&
+             (!('moderationNote' in data) || (data.moderationNote is string && data.moderationNote.size() <= 250)) &&
+             data.sentCount is int && data.sentCount >= 0 &&
+             data.openCount is int && data.openCount >= 0 &&
+             data.redeemCount is int && data.redeemCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /campaigns/{campaignId} {
+      allow get, list: if isSignedIn() && (
+        existing().campaignStatus == 'active' ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(campaignId) &&
+                       isValidCampaign(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().campaignStatus == 'pending_review' &&
+                       incoming().sentCount == 0 &&
+                       incoming().openCount == 0 &&
+                       incoming().redeemCount == 0 &&
+                       incoming().keys().hasAll([
+                         'storeId', 'storeName', 'ownerId', 'category', 'city',
+                         'title', 'welcomeMessage', 'offerDetails', 'couponCode',
+                         'terms', 'durationDays', 'campaignStatus',
+                         'sentCount', 'openCount', 'redeemCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'storeId', 'storeName', 'ownerId', 'category', 'city',
+                         'title', 'welcomeMessage', 'offerDetails', 'couponCode',
+                         'terms', 'durationDays', 'campaignStatus', 'moderationNote',
+                         'sentCount', 'openCount', 'redeemCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+                       get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(campaignId) &&
+                       isValidCampaign(incoming()) &&
+                       incoming().storeId == existing().storeId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Tier 1: Admin approves / rejects / pauses campaign
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'campaignStatus', 'moderationNote', 'updatedAt'
+                         ])) ||
+                         // Tier 2a: Merchant toggles active <-> paused on already-approved campaign
+                         (existing().ownerId == request.auth.uid &&
+                          existing().campaignStatus in ['active', 'paused'] &&
+                          incoming().campaignStatus in ['active', 'paused'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'campaignStatus', 'updatedAt'
+                          ])) ||
+                         // Tier 2b: Merchant edits campaign copy (re-enters pending_review)
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().campaignStatus == 'pending_review' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'welcomeMessage', 'offerDetails', 'couponCode',
+                            'terms', 'durationDays', 'campaignStatus', 'updatedAt'
+                          ])) ||
+                         // Tier 3: Customer engagement metric increments on active campaign
+                         (existing().campaignStatus == 'active' &&
+                          incoming().sentCount >= existing().sentCount &&
+                          incoming().sentCount <= existing().sentCount + 1 &&
+                          incoming().openCount >= existing().openCount &&
+                          incoming().openCount <= existing().openCount + 1 &&
+                          incoming().redeemCount >= existing().redeemCount &&
+                          incoming().redeemCount <= existing().redeemCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'sentCount', 'openCount', 'redeemCount', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(campaignId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- 4. Customer Reports & Compliance Flags ---
+    function isValidReport(data) {
+      return data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+             data.storeId is string && data.storeId.size() >= 1 && data.storeId.size() <= 128 &&
+             data.campaignId is string && data.campaignId.size() >= 1 && data.campaignId.size() <= 128 &&
+             data.campaignTitle is string && data.campaignTitle.size() >= 2 && data.campaignTitle.size() <= 80 &&
+             data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 300 &&
+             data.reportStatus in ['open', 'resolved', 'dismissed'] &&
+             (!('adminResolution' in data) || (data.adminResolution is string && data.adminResolution.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /reports/{reportId} {
+      allow get, list: if isSignedIn() && (
+        existing().reporterId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().reportStatus == 'open' &&
+                       incoming().keys().hasAll([
+                         'reporterId', 'storeId', 'campaignId', 'campaignTitle',
+                         'reason', 'reportStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'reporterId', 'storeId', 'campaignId', 'campaignTitle',
+                         'reason', 'reportStatus', 'adminResolution',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       isAdmin() &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().storeId == existing().storeId &&
+                       incoming().campaignId == existing().campaignId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'reportStatus', 'adminResolution', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(reportId) && (existing().reporterId == request.auth.uid || isAdmin());
+    }
+  }
+}

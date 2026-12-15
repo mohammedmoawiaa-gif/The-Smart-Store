@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Golden Smart</string>
+    <string name="app_tagline">منصة التسويق الذكي حسب الموقع الجغرافي</string>
+    <string name="app_region_badge">الخرطوم وأم درمان</string>
+    <string name="sign_in_with_google">تسجيل الدخول عبر Google</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="tab_discover">استكشاف</string>
+    <string name="tab_merchant">التاجر</string>
+    <string name="tab_admin">الإدارة</string>
+    <string name="tab_privacy">الخصوصية</string>
+    <string name="location_rationale_title">لماذا نطلب إذن الموقع؟</string>
+    <string name="location_rationale_body">نستخدم موقعك فقط أثناء استخدام التطبيق لاكتشاف المتاجر والعروض القريبة منك في الخرطوم وأم درمان. لا يتم حفظ أو مشاركة سجل تحركاتك مع أي تاجر.</string>
+    <string name="notifications_rationale_title">إشعارات العروض والترحيب</string>
+    <string name="notifications_rationale_body">تلقَّ رسائل ترحيب وقسائم خصم عند الاقتراب من المتاجر المشاركة، مع احترام ساعات الهدوء والحد اليومي للإشعارات.</string>
+    <string name="channel_proximity_name">إشعارات القرب والعروض</string>
+    <string name="channel_proximity_desc">إشعارات اختيارية عند الدخول في النطاق الجغرافي للمتاجر المشاركة</string>
+</resources>

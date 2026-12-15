@@ -1,0 +1,8 @@
+{
+  "name": "Remix Golden Smart",
+  "description": "منصة التسويق الذكي حسب الموقع الجغرافي في الخرطوم وأم درمان - تطبيق العميل ولوحة التاجر والإدارة",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

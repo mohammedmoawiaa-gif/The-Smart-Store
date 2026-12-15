@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and privacy-first notification/location preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "roleMode": { "type": "string", "enum": ["customer", "merchant", "admin"], "description": "Active workspace preference." },
+        "district": { "type": "string", "description": "Preferred Khartoum or Omdurman district key." },
+        "notificationsEnabled": { "type": "boolean", "description": "Opt-in toggle for proximity alerts." },
+        "locationEnabled": { "type": "boolean", "description": "Opt-in toggle for foreground proximity discovery." },
+        "quietHoursStart": { "type": "integer", "description": "Quiet hours start hour (0-23)." },
+        "quietHoursEnd": { "type": "integer", "description": "Quiet hours end hour (0-23)." },
+        "maxDailyAlerts": { "type": "integer", "description": "Daily proximity alert frequency cap (1-10)." },
+        "alertsReceivedToday": { "type": "integer", "description": "Count of proximity alerts received today." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "roleMode",
+        "district",
+        "notificationsEnabled",
+        "locationEnabled",
+        "quietHoursStart",
+        "quietHoursEnd",
+        "maxDailyAlerts",
+        "alertsReceivedToday",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Merchant business and branch profile with geofence radius and subscription metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Merchant Firebase Auth UID." },
+        "name": { "type": "string", "description": "Store or branch name." },
+        "category": { "type": "string", "enum": ["supermarket", "restaurant", "pharmacy", "services"] },
+        "city": { "type": "string", "enum": ["khartoum", "omdurman"] },
+        "district": { "type": "string", "description": "Neighborhood name in Khartoum or Omdurman." },
+        "addressNote": { "type": "string", "description": "Landmark or street directions." },
+        "workingHours": { "type": "string", "description": "Daily operating hours." },
+        "contactPhone": { "type": "string", "description": "Business phone number." },
+        "latitude": { "type": "number", "description": "Branch latitude." },
+        "longitude": { "type": "number", "description": "Branch longitude." },
+        "geofenceRadiusMeters": { "type": "integer", "description": "Geofence trigger radius in meters (100-1000)." },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "subscriptionTier": { "type": "string", "enum": ["starter", "business", "enterprise"] },
+        "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "expired"] },
+        "paymentRef": { "type": "string", "description": "Optional manual transfer invoice or reference number." },
+        "adminNote": { "type": "string", "description": "Optional moderation or subscription note from admin." },
+        "notificationsSentCount": { "type": "integer", "description": "Aggregated count of proximity alerts sent." },
+        "notificationsOpenedCount": { "type": "integer", "description": "Aggregated count of alerts opened." },
+        "couponRedemptionsCount": { "type": "integer", "description": "Aggregated count of redeemed coupons." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "city",
+        "district",
+        "addressNote",
+        "workingHours",
+        "contactPhone",
+        "latitude",
+        "longitude",
+        "geofenceRadiusMeters",
+        "approvalStatus",
+        "subscriptionTier",
+        "subscriptionStatus",
+        "notificationsSentCount",
+        "notificationsOpenedCount",
+        "couponRedemptionsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Promotional welcome message and coupon attached to a merchant store.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string" },
+        "storeName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "category": { "type": "string", "enum": ["supermarket", "restaurant", "pharmacy", "services"] },
+        "city": { "type": "string", "enum": ["khartoum", "omdurman"] },
+        "title": { "type": "string" },
+        "welcomeMessage": { "type": "string" },
+        "offerDetails": { "type": "string" },
+        "couponCode": { "type": "string" },
+        "terms": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "campaignStatus": { "type": "string", "enum": ["pending_review", "active", "paused", "rejected"] },
+        "moderationNote": { "type": "string" },
+        "sentCount": { "type": "integer" },
+        "openCount": { "type": "integer" },
+        "redeemCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "storeId",
+        "storeName",
+        "ownerId",
+        "category",
+        "city",
+        "title",
+        "welcomeMessage",
+        "offerDetails",
+        "couponCode",
+        "terms",
+        "durationDays",
+        "campaignStatus",
+        "sentCount",
+        "openCount",
+        "redeemCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Redemption": {
+      "title": "Redemption",
+      "description": "Private customer record of received proximity alerts and redeemed coupons.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "storeId": { "type": "string" },
+        "storeName": { "type": "string" },
+        "campaignId": { "type": "string" },
+        "couponCode": { "type": "string" },
+        "offerTitle": { "type": "string" },
+        "redemptionStatus": { "type": "string", "enum": ["notified", "opened", "redeemed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "storeId",
+        "storeName",
+        "campaignId",
+        "couponCode",
+        "offerTitle",
+        "redemptionStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Customer complaint or content moderation report for admin review.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "storeId": { "type": "string" },
+        "campaignId": { "type": "string" },
+        "campaignTitle": { "type": "string" },
+        "reason": { "type": "string" },
+        "reportStatus": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "adminResolution": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reporterId",
+        "storeId",
+        "campaignId",
+        "campaignTitle",
+        "reason",
+        "reportStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User privacy profile and workspace preferences."
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Merchant business locations and geofences."
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Promotional campaigns and coupons linked to stores."
+    },
+    "/users/{userId}/redemptions/{redemptionId}": {
+      "schema": { "$ref": "#/entities/Redemption" },
+      "description": "User-isolated alert and coupon redemption log."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Customer reports and compliance flags for admin moderation."
+    }
+  }
+}
